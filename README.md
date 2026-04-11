@@ -4,7 +4,18 @@ A production-style two-stage recommendation system built on 700k+ Amazon Beauty 
 
 ---
 
+## Live Demo
+
+| Component | URL |
+|---|---|
+| Streamlit UI | http://localhost:8501 |
+| FastAPI Backend | http://localhost:8001 |
+| API Docs | http://localhost:8001/docs |
+
+---
+
 ## Architecture
+
 ```
 Raw Data (700k+ Amazon Reviews)
         ↓
@@ -43,6 +54,8 @@ Amazon Reviews 2023 — Beauty and Personal Care
 - 112,565 unique products
 - Date range: 2000 to 2023
 - Matrix sparsity: 99.999%
+- Cold start users: 98.6%
+- Cold start items: 75.5%
 
 ---
 
@@ -60,17 +73,22 @@ Our dataset has 99.999% sparsity — most users have only 1-2 interactions. ALS 
 **Why Sentence Transformers for cold start?**
 75.5% of items have fewer than 5 reviews and 98.6% of users have fewer than 3 interactions. For these cold start cases we use Sentence Transformer embeddings on product descriptions to find similar items without needing interaction history.
 
+**Why LambdaRank objective for LightGBM?**
+Standard classification asks whether an item is relevant or not. LambdaRank asks whether item A is more relevant than item B and by how much — directly optimizing NDCG which measures ranking quality, not just relevance.
+
 ---
 
 ## Results
 
-| Metric | Score |
+| Metric | Value |
 |---|---|
-| Hit Rate@10 | 1.3% |
-| Hit Rate@50 | 2.1% |
-| Hit Rate@100 | 3.0% |
+| Hit Rate@10 (Retrieval) | 1.3% |
+| Hit Rate@50 (Retrieval) | 2.1% |
+| Hit Rate@100 (Retrieval) | 3.0% |
+| NDCG@10 (LightGBM Ranker) | 0.975 |
+| API Latency (P99) | ~65ms |
 
-Note: Low Hit Rate is expected given 98.6% cold start users and 99.999% matrix sparsity. Model beats random baseline (0.04%) and popularity baseline (0.5-1%).
+Note: Low Hit Rate is expected given 98.6% cold start users and 99.999% matrix sparsity. Model beats random baseline (0.04%) and popularity baseline (0.5-1%). Feature importance analysis revealed retrieval_score dominates — a known limitation of sparse implicit feedback datasets. In production this would be addressed with session-based features, dwell time, and purchase value signals.
 
 ---
 
@@ -80,7 +98,7 @@ Note: Low Hit Rate is expected given 98.6% cold start users and 99.999% matrix s
 |---|---|
 | Data Processing | Pandas, NumPy, SciPy |
 | Retrieval | ALS (Implicit library), FAISS |
-| Ranking | LightGBM |
+| Ranking | LightGBM, LambdaRank |
 | Cold Start | Sentence Transformers (BERT) |
 | Deep Learning | PyTorch |
 | Serving | FastAPI, Uvicorn |
@@ -91,6 +109,7 @@ Note: Low Hit Rate is expected given 98.6% cold start users and 99.999% matrix s
 ---
 
 ## Project Structure
+
 ```
 ecom-recommender/
 ├── data/
@@ -103,15 +122,19 @@ ecom-recommender/
 │   │   └── download.py              <- dataset download script
 │   ├── retrieval/
 │   │   ├── dataset.py               <- encoding and leave-one-out split
-│   │   ├── two_tower.py             <- two-tower neural network
+│   │   ├── two_tower.py             <- two-tower neural network architecture
 │   │   ├── train.py                 <- ALS model training
 │   │   └── build_faiss_index.py     <- FAISS index construction
 │   ├── ranking/
+│   │   ├── features.py              <- feature engineering pipeline
 │   │   └── lgbm_ranker.py           <- LightGBM ranking model
 │   ├── coldstart/
-│   │   └── embeddings.py            <- Sentence Transformer embeddings
+│   │   ├── embeddings.py            <- Sentence Transformer embeddings
+│   │   └── cold_start.py            <- cold start handler
 │   └── serving/
-│       └── api.py                   <- FastAPI endpoints
+│       ├── api.py                   <- FastAPI endpoints
+│       └── streamlit_app.py         <- Streamlit frontend
+├── run_api.py                       <- API runner script
 ├── tests/                           <- unit tests
 ├── .gitignore
 ├── Dockerfile
@@ -146,7 +169,9 @@ python src/data/download.py
 ```
 
 **Run EDA:**
+```bash
 Open notebooks/01_eda.ipynb in VS Code or JupyterLab
+```
 
 **Train retrieval model:**
 ```bash
@@ -158,17 +183,42 @@ python src/retrieval/train.py
 python src/retrieval/build_faiss_index.py
 ```
 
+**Build features for ranking:**
+```bash
+python src/ranking/features.py
+```
+
+**Train LightGBM ranker:**
+```bash
+python src/ranking/lgbm_ranker.py
+```
+
+**Generate cold start embeddings:**
+```bash
+python src/coldstart/embeddings.py
+```
+
+**Run FastAPI backend:**
+```bash
+venv\Scripts\python run_api.py
+```
+
+**Run Streamlit frontend:**
+```bash
+venv\Scripts\streamlit run src/serving/streamlit_app.py
+```
+
 ---
 
 ## Phases
 
 | Phase | Description | Status |
 |---|---|---|
-| Phase 1 | Data collection, EDA, preprocessing | Done |
-| Phase 2 | ALS retrieval model + FAISS index | Done |
-| Phase 3 | LightGBM ranking layer | In Progress |
-| Phase 4 | Cold start handling | Upcoming |
-| Phase 5 | FastAPI serving + Streamlit UI | Upcoming |
+| Phase 1 | Data collection, EDA, preprocessing | ✅ Done |
+| Phase 2 | ALS retrieval model + FAISS index | ✅ Done |
+| Phase 3 | LightGBM ranking layer | ✅ Done |
+| Phase 4 | Cold start handling | ✅ Done |
+| Phase 5 | FastAPI serving + Streamlit UI | ✅ Done |
 
 ---
 
