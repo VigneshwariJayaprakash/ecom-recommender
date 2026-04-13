@@ -2,6 +2,23 @@
 
 A production-style two-stage recommendation system built on 700k+ Amazon Beauty product reviews, designed to mirror real-world architectures used at Amazon, Pinterest, and Instacart.
 
+## Project Summary
+
+Most recommendation system projects stop at "I trained a model on a CSV." This project builds the full production pipeline — from raw data to a live API — solving the three hardest real-world problems in e-commerce recommendations.
+
+**Problem 1 — Scale**
+With 112,565 products, running a deep learning model on every product for every user request is too slow. We solve this with a two-stage pipeline: a fast ALS + FAISS retrieval stage narrows 112,565 products down to 100 candidates in milliseconds, then a LightGBM ranker precisely scores those 100 to return the final top 10.
+
+**Problem 2 — Sparsity**
+Our user-item matrix is 99.999% sparse — most users have only 1-2 interactions. Standard collaborative filtering fails at this sparsity level. We use ALS (Alternating Least Squares), specifically designed for implicit feedback datasets, which learns meaningful user and item vectors even with minimal interaction data.
+
+**Problem 3 — Cold Start**
+75.5% of products have fewer than 5 reviews and 98.6% of users have fewer than 3 interactions. A model with no history for a user or item simply cannot make recommendations. We solve this using Sentence Transformer embeddings on product descriptions — new products and users get recommendations based on content similarity, not purchase history.
+
+The entire system is served through a FastAPI microservice with a Streamlit demo, achieving ~65ms P99 latency per recommendation request.
+
+---
+
 ---
 
 ## Live Demo
